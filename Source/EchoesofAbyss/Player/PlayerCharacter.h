@@ -11,6 +11,7 @@
 class UCameraComponent;
 class UInputAction;
 class AWeaponBase;
+class UHealthComponent;
 
 UCLASS()
 class ECHOESOFABYSS_API APlayerCharacter : public ACharacter
@@ -44,6 +45,12 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<AWeaponBase> CurrentWeapon;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UHealthComponent> HealthComponent;
+	
+	UFUNCTION()
+	void HandleDeath(AActor* DeadActor);
 
 public:	
 	// Called every frame

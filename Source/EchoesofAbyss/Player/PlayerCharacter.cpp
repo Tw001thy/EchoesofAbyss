@@ -11,6 +11,7 @@
 #include "InputAction.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "EchoesofAbyss/Components/HealthComponent.h"
 
 // Sets default values
 APlayerCharacter::APlayerCharacter()
@@ -24,6 +25,8 @@ APlayerCharacter::APlayerCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	
+	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationRoll = false;
@@ -36,6 +39,11 @@ APlayerCharacter::APlayerCharacter()
 void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	
+	if (HealthComponent)
+	{
+		HealthComponent->OnDeath.AddDynamic(this, &APlayerCharacter::HandleDeath);
+	}
 	
 	SpawnDefaultWeapon();
 	
@@ -178,3 +186,16 @@ void APlayerCharacter::StartFire()
 	CurrentWeapon->Fire(FirstPersonCamera->GetComponentLocation(), FirstPersonCamera->GetForwardVector());
 	
 }
+void APlayerCharacter::HandleDeath(AActor* DeadActor)
+ {
+	UE_LOG(LogTemp, Display, TEXT("Player %s is dead"), *GetNameSafe(DeadActor));
+ }
+
+
+
+
+
+
+
+
+
