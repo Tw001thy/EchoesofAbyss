@@ -37,6 +37,14 @@ public:
 	UFUNCTION(Blueprintpure, Category = "Health")
 	float GetHealthPercent() const;
 	
+	// 返回当前生命值，供 HUD 等只读界面使用。
+	UFUNCTION(BlueprintPure, Category = "Health|UI")
+	float GetCurrentHealth() const;
+
+	// 返回最大生命值，供 HUD 显示和计算使用。
+	UFUNCTION(BlueprintPure, Category = "Health|UI")
+	float GetMaxHealth() const;
+	
 	// 生命值变化时广播
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FOnHealthChangedSignature OnHealthChanged;
@@ -61,10 +69,5 @@ private:
 	void HandleOwnerTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* EventInstigator, AActor* DamageCauser);
 	
 	bool bIsDead = false;
-
-public:	
-	// Called every frame
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-
-		
+	
 };

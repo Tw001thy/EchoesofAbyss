@@ -2,8 +2,6 @@
 
 
 #include "PlayerCharacter.h"
-#include "EchoesofAbyss/Weapon/WeaponBase.h"
-#include "Engine/World.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
@@ -12,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EchoesofAbyss/Components/HealthComponent.h"
+#include "EchoesofAbyss/Weapon/PlayerWeaponComponent.h"
 
 // Sets default values
 APlayerCharacter::APlayerCharacter()
@@ -26,6 +25,7 @@ APlayerCharacter::APlayerCharacter()
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	PlayerWeaponComponent = CreateDefaultSubobject<UPlayerWeaponComponent>(TEXT("PlayerWeaponComponent"));
 	
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = true;
@@ -40,12 +40,22 @@ void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+	// 监听生命值归零。
+	// AddUniqueDynamic 可以防止重复绑定同一个函数
 	if (HealthComponent)
 	{
-		HealthComponent->OnDeath.AddDynamic(this, &APlayerCharacter::HandleDeath);
+		HealthComponent->OnDeath.AddUniqueDynamic(this, &APlayerCharacter::HandleDeath);
 	}
 	
-	SpawnDefaultWeapon();
+	if (PlayerWeaponComponent)
+	{
+		PlayerWeaponComponent->InitializeWeapon(FirstPersonCamera);
+	}
+	
+	if (HealthComponent && HealthComponent->IsDead())
+	{
+		EnterDeathState();
+	}
 	
 	APlayerController* PlayerController = Cast<APlayerController>(GetController());
 	
@@ -70,11 +80,14 @@ void APlayerCharacter::BeginPlay()
 	PlayerController->SetInputMode(FInputModeGameOnly());
 }
 
-// Called every frame
-void APlayerCharacter::Tick(float DeltaTime)
+void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	Super::Tick(DeltaTime);
-
+	// 玩家销毁或切换关卡时移除动态委托，避免悬空监听
+	if (HealthComponent)
+	{
+		HealthComponent->OnDeath.RemoveDynamic(this, &APlayerCharacter::HandleDeath);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 // Called to bind functionality to input
@@ -121,6 +134,53 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		if (FireAction)
 		{
 			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &APlayerCharacter::StartFire);
+			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Completed, this, &APlayerCharacter::StopFire);
+			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Triggered, this, &APlayerCharacter::StartFire);
+		}
+		
+		if (ReloadAction)
+		{
+			EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &APlayerCharacter::StartReload);
+		}
+		
+		if (Weapon1Action)
+		{
+			EnhancedInputComponent->BindAction(
+				Weapon1Action,
+				ETriggerEvent::Started,
+				this,
+				&APlayerCharacter::SwitchWeaponSlot,
+				0);
+		}
+		
+		if (Weapon2Action)
+		{
+			EnhancedInputComponent->BindAction(
+				Weapon2Action,
+				ETriggerEvent::Started,
+				this,
+				&APlayerCharacter::SwitchWeaponSlot,
+				1);
+		}
+		
+		if (Weapon3Action)
+		{
+			EnhancedInputComponent->BindAction(
+				Weapon3Action,
+				ETriggerEvent::Started,
+				this,
+				&APlayerCharacter::SwitchWeaponSlot,
+				2);
+		}
+		
+		if (Weapon4Action)
+		{
+			EnhancedInputComponent->BindAction(
+				Weapon4Action,
+				ETriggerEvent::Started,
+				this,
+				&APlayerCharacter::SwitchWeaponSlot,
+				3);
 		}
 	}
 }
@@ -156,40 +216,109 @@ void APlayerCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(LookAxisVector.Y);
 }
 
-void APlayerCharacter::SpawnDefaultWeapon()
+void APlayerCharacter::StartFire()
 {
-	if (!DefaultWeaponClass || !GetWorld() || !FirstPersonCamera)
+	if (PlayerWeaponComponent && FirstPersonCamera)
 	{
-		return;
-	}
-	
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = this;
-	SpawnParams.Instigator = this;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	
-	CurrentWeapon = GetWorld()->SpawnActor<AWeaponBase>(DefaultWeaponClass, FirstPersonCamera->GetComponentTransform(), SpawnParams);
-	
-	if (CurrentWeapon)
-	{
-		CurrentWeapon->AttachToComponent(FirstPersonCamera, FAttachmentTransformRules::SnapToTargetIncludingScale);
+		PlayerWeaponComponent->StartFire(FirstPersonCamera->GetComponentLocation(), FirstPersonCamera->GetForwardVector());
 	}
 }
 
-void APlayerCharacter::StartFire()
+void APlayerCharacter::StopFire()
 {
-	if (!CurrentWeapon || !FirstPersonCamera)
+	if (PlayerWeaponComponent)
+	{
+		PlayerWeaponComponent->StopFire();
+	}
+}
+
+void APlayerCharacter::StartReload()
+{
+	if (PlayerWeaponComponent)
+	{
+		PlayerWeaponComponent->StartReload();
+	}
+}
+
+void APlayerCharacter::SwitchWeaponSlot(int32 WeaponIndex)
+{
+	if (PlayerWeaponComponent)
+	{
+		PlayerWeaponComponent->SwitchWeapon(WeaponIndex);
+	}
+}
+
+void APlayerCharacter::HandleDeath(AActor* DeadActor)
+{
+	if (bDeathStateEntered)
 	{
 		return;
 	}
-	
-	CurrentWeapon->Fire(FirstPersonCamera->GetComponentLocation(), FirstPersonCamera->GetForwardVector());
-	
+	EnterDeathState();
 }
-void APlayerCharacter::HandleDeath(AActor* DeadActor)
- {
-	UE_LOG(LogTemp, Display, TEXT("Player %s is dead"), *GetNameSafe(DeadActor));
- }
+
+void APlayerCharacter::EnterDeathState()
+{
+	bDeathStateEntered = true;
+	DisablePlayerControl();
+	StopAllCombat();
+	
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+	
+	// 直接触发蓝图死亡表现，避免额外的委托绑定步骤。
+	OnPlayerDied();
+}
+
+void APlayerCharacter::StopAllCombat()
+{
+	if (PlayerWeaponComponent)
+	{
+		PlayerWeaponComponent->SetCombatEnabled(false);
+	}
+}
+
+void APlayerCharacter::DisablePlayerControl()
+{
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PlayerController);
+		
+		PlayerController->SetIgnoreLookInput(true);
+		PlayerController->SetIgnoreMoveInput(true);
+	}
+}
+
+bool APlayerCharacter::IsDead() const
+{
+	return HealthComponent && HealthComponent->IsDead();
+}
+
+UHealthComponent* APlayerCharacter::GetHealthComponent() const
+{
+	// HUD 通过该接口读取生命值。
+	return HealthComponent;
+}
+
+UPlayerWeaponComponent* APlayerCharacter::GetPlayerWeaponComponent() const
+{
+	// HUD 通过该接口读取当前武器和弹药。
+	return PlayerWeaponComponent;
+}
+
+
+
+
+
+
+
+
+
+
+
 
 
 

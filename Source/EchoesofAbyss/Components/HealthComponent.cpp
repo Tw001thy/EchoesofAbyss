@@ -3,7 +3,6 @@
 
 #include "HealthComponent.h"
 
-#include "ModuleDescriptor.h"
 #include "GameFramework/Actor.h"
 
 // Sets default values for this component's properties
@@ -44,14 +43,6 @@ void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-// Called every frame
-void UHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
-	// ...
-}
-
 float UHealthComponent::ApplyDamage(float DamageAmount)
 {
 	if (DamageAmount <= 0.0f || bIsDead)
@@ -64,7 +55,6 @@ float UHealthComponent::ApplyDamage(float DamageAmount)
 	const float AppliedDamage = PreviousHealth - CurrentHealth;
 	
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
-	UE_LOG(LogTemp, Display, TEXT("Health %s: %f->%f"), *GetNameSafe(GetOwner()), PreviousHealth, CurrentHealth);
 	
 	if (CurrentHealth <= 0.0f)
 	{
@@ -79,8 +69,19 @@ float UHealthComponent::GetHealthPercent() const
 	return MaxHealth > 0.0f ? CurrentHealth / MaxHealth : 0.0f;
 }
 
+float UHealthComponent::GetCurrentHealth() const
+{
+	return CurrentHealth;
+}
+
+float UHealthComponent::GetMaxHealth() const
+{
+	// 最大生命值是独立属性，不能随当前生命值变化。
+	return MaxHealth;
+}
+
 void UHealthComponent::HandleOwnerTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-	AController* EventInstigator, AActor* DamageCauser)
+                                                AController* EventInstigator, AActor* DamageCauser)
 {
 	ApplyDamage(Damage);
 }
